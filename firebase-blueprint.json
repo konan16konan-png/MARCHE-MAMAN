@@ -1,0 +1,531 @@
+{
+  "entities": {
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "Private delivery profile for a signed-in Marché Maman customer.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the customer."
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Customer full name for market delivery."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25,
+          "description": "Customer phone number for delivery coordination."
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Delivery district or neighborhood."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 200,
+          "description": "Detailed street or landmark delivery address."
+        },
+        "deliveryNotes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional instructions for the market courier."
+        },
+        "birthMonthDay": {
+          "type": "string",
+          "pattern": "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "description": "Optional customer birthday month-day (MM-DD) for the +500 pts birthday gift."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["userId", "fullName", "phone", "neighborhood", "address", "deliveryNotes", "updatedAt"]
+    },
+    "MarketList": {
+      "title": "MarketList",
+      "description": "Saved recurring market shopping list for quick reordering.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Name of the saved market list."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 40 market items."
+        },
+        "totalEstimated": {
+          "type": "number",
+          "description": "Total estimated price in FCFA."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": ["userId", "title", "items", "totalEstimated", "createdAt", "updatedAt"]
+    },
+    "MarketOrder": {
+      "title": "MarketOrder",
+      "description": "Customer fresh market order with delivery details, fulfillment status, and courier review.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^MM-[0-9]{4,10}$",
+          "description": "Human-readable order reference."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Customer Firebase Auth UID."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100,
+          "description": "Recipient name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25,
+          "description": "Recipient phone number."
+        },
+        "neighborhood": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Delivery neighborhood."
+        },
+        "address": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 200,
+          "description": "Delivery address."
+        },
+        "deliverySlot": {
+          "type": "string",
+          "enum": [
+            "Cocody : 9h - 11h",
+            "Plateau : 9h - 11h",
+            "Abobo : 10h - 12h",
+            "Adjamé : 10h - 12h",
+            "Yopougon : 11h - 13h",
+            "Treichville : 12h - 14h",
+            "Marcory : 13h - 15h",
+            "Koumassi : 13h - 15h",
+            "Port-Bouët : 14h - 16h",
+            "Bingerville : 14h - 16h",
+            "Matin (8h - 11h)",
+            "Midi (11h - 14h)",
+            "Après-midi (15h - 18h)"
+          ],
+          "description": "Chosen neighborhood delivery window."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Paiement à la livraison", "Mobile Money à la livraison", "Wave (0150383311)"],
+          "description": "Payment mode."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional preparation or delivery instructions."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 50 ordered items."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Items subtotal in FCFA."
+        },
+        "deliveryFee": {
+          "type": "number",
+          "description": "Delivery fee in FCFA."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total payable amount in FCFA."
+        },
+        "pointsEarned": {
+          "type": "number",
+          "description": "Loyalty points awarded for this order (100 points per order)."
+        },
+        "loyaltyFreeDeliveryUsed": {
+          "type": "boolean",
+          "description": "Whether 1000 loyalty points were redeemed for free delivery on this order."
+        },
+        "driverName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Assigned courier name."
+        },
+        "driverRating": {
+          "type": "number",
+          "description": "Customer star rating (1 to 5) for the delivery courier."
+        },
+        "driverComment": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Customer praise or feedback for the courier."
+        },
+        "wheelRewardLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Prize won on the Lucky Wheel after this order."
+        },
+        "weeklyChallengeFreeChicken": {
+          "type": "boolean",
+          "description": "Whether the 3-order weekly challenge free chicken was claimed on this order."
+        },
+        "referralCodeUsed": {
+          "type": "string",
+          "maxLength": 24,
+          "description": "Optional referral code applied with this order."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "preparing", "delivering", "delivered", "cancelled"],
+          "description": "Order fulfillment status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Order creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Order last update server timestamp."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "userId",
+        "customerName",
+        "phone",
+        "neighborhood",
+        "address",
+        "deliverySlot",
+        "paymentMethod",
+        "notes",
+        "items",
+        "subtotal",
+        "deliveryFee",
+        "total",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LoyaltyAccount": {
+      "title": "LoyaltyAccount",
+      "description": "Customer loyalty points ledger: +100/order, +200/referral, +500 birthday gift, +50 wheel bonus, 1000 = 1 free delivery.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the customer."
+        },
+        "points": {
+          "type": "number",
+          "description": "Current loyalty points balance (>= 0)."
+        },
+        "totalOrders": {
+          "type": "number",
+          "description": "Total orders counted toward loyalty."
+        },
+        "freeDeliveriesRedeemed": {
+          "type": "number",
+          "description": "Number of free deliveries redeemed with 1000 points."
+        },
+        "lastOrderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Document ID of the most recent order or event that updated points."
+        },
+        "lastWheelOrderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Most recent order ID for which +50 wheel points were credited."
+        },
+        "lastBirthdayYear": {
+          "type": "number",
+          "description": "Calendar year of last claimed +500 birthday gift."
+        },
+        "lastReferralClaimId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Most recent referral reward claim ID credited."
+        },
+        "referralsCount": {
+          "type": "number",
+          "description": "Number of invited neighbors whose referral reward was credited."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last loyalty update."
+        }
+      },
+      "required": [
+        "userId",
+        "points",
+        "totalOrders",
+        "freeDeliveriesRedeemed",
+        "lastOrderId",
+        "updatedAt"
+      ]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Shareable neighbor referral code owned by a customer.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^PAR-[A-Z0-9]{4,10}$",
+          "description": "Referral invite code."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referrer Firebase Auth UID."
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "First name or display label of the referrer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["code", "ownerId", "ownerName", "createdAt"]
+    },
+    "ReferralReward": {
+      "title": "ReferralReward",
+      "description": "One-time +200 loyalty point referral claim created when an invited neighbor places an order.",
+      "type": "object",
+      "properties": {
+        "inviteeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Invited neighbor Firebase Auth UID."
+        },
+        "inviteeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Invited neighbor display label."
+        },
+        "referrerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Referrer Firebase Auth UID."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 20,
+          "pattern": "^PAR-[A-Z0-9]{4,10}$",
+          "description": "Referral code used."
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Qualifying order document ID placed by the invitee."
+        },
+        "pointsAwarded": {
+          "type": "number",
+          "description": "Fixed 200 points awarded to the referrer."
+        },
+        "claimedByReferrer": {
+          "type": "boolean",
+          "description": "Whether the referrer has credited the +200 points to their loyalty ledger."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "inviteeId",
+        "inviteeName",
+        "referrerId",
+        "code",
+        "orderId",
+        "pointsAwarded",
+        "claimedByReferrer",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FamilyList": {
+      "title": "FamilyList",
+      "description": "Shared real-time family shopping list with items and reminders.",
+      "type": "object",
+      "properties": {
+        "shareCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^FAM-[A-Z0-9]{4,12}$",
+          "description": "Invite code shared with family members."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Creator Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Shared family list title."
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Bounded list of up to 15 family member UIDs."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list of up to 40 shared market items."
+        },
+        "notes": {
+          "type": "array",
+          "description": "Bounded list of up to 30 family reminders (e.g. n'oublie pas l'huile)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp."
+        }
+      },
+      "required": [
+        "shareCode",
+        "ownerId",
+        "title",
+        "memberIds",
+        "items",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": {
+        "$ref": "#/entities/CustomerProfile"
+      },
+      "description": "Private customer delivery profile isolated per user."
+    },
+    "/users/{userId}/private/loyalty": {
+      "schema": {
+        "$ref": "#/entities/LoyaltyAccount"
+      },
+      "description": "Private customer loyalty points balance and redemption counter."
+    },
+    "/marketLists/{listId}": {
+      "schema": {
+        "$ref": "#/entities/MarketList"
+      },
+      "description": "Saved recurring market lists owned by a customer."
+    },
+    "/familyLists/{listId}": {
+      "schema": {
+        "$ref": "#/entities/FamilyList"
+      },
+      "description": "Shared family shopping lists accessible to invited family members."
+    },
+    "/referralCodes/{code}": {
+      "schema": {
+        "$ref": "#/entities/ReferralCode"
+      },
+      "description": "Shareable neighbor referral invite codes."
+    },
+    "/referralRewards/{claimId}": {
+      "schema": {
+        "$ref": "#/entities/ReferralReward"
+      },
+      "description": "Referral reward claims (+200 pts) created when an invited neighbor orders."
+    },
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/MarketOrder"
+      },
+      "description": "Customer market orders containing delivery PII, courier rating, and item breakdown."
+    }
+  }
+}

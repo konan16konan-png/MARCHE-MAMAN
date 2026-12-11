@@ -1,0 +1,493 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidCustomerProfile(data, uid) {
+      return data.keys().hasAll([
+        'userId', 'fullName', 'phone', 'neighborhood', 'address', 'deliveryNotes', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'fullName', 'phone', 'neighborhood', 'address', 'deliveryNotes', 'birthMonthDay', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == uid && data.userId == request.auth.uid &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+      data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
+      data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+      data.address is string && data.address.size() >= 4 && data.address.size() <= 200 &&
+      data.deliveryNotes is string && data.deliveryNotes.size() <= 300 &&
+      (!('birthMonthDay' in data) || (data.birthMonthDay is string && data.birthMonthDay.size() == 5 && data.birthMonthDay.matches('^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'))) &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidLoyaltyAccount(data, uid) {
+      return data.keys().hasAll([
+        'userId', 'points', 'totalOrders', 'freeDeliveriesRedeemed', 'lastOrderId', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'points', 'totalOrders', 'freeDeliveriesRedeemed', 'lastOrderId',
+        'lastWheelOrderId', 'lastBirthdayYear', 'lastReferralClaimId', 'referralsCount', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == uid && data.userId == request.auth.uid &&
+      data.points is int && data.points >= 0 && data.points <= 10000000 &&
+      data.totalOrders is int && data.totalOrders >= 0 && data.totalOrders <= 1000000 &&
+      data.freeDeliveriesRedeemed is int && data.freeDeliveriesRedeemed >= 0 && data.freeDeliveriesRedeemed <= 1000000 &&
+      isValidId(data.lastOrderId) &&
+      (!('lastWheelOrderId' in data) || isValidId(data.lastWheelOrderId)) &&
+      (!('lastBirthdayYear' in data) || (data.lastBirthdayYear is int && data.lastBirthdayYear >= 2024 && data.lastBirthdayYear <= 2100)) &&
+      (!('lastReferralClaimId' in data) || isValidId(data.lastReferralClaimId)) &&
+      (!('referralsCount' in data) || (data.referralsCount is int && data.referralsCount >= 0 && data.referralsCount <= 10000)) &&
+      data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidReferralCode(data) {
+      return data.keys().hasAll(['code', 'ownerId', 'ownerName', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'ownerId', 'ownerName', 'createdAt']) &&
+        data.code is string && data.code.size() >= 6 && data.code.size() <= 20 &&
+        data.code.matches('^PAR-[A-Z0-9]{4,10}$') &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 60 &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidReferralReward(data) {
+      return data.keys().hasAll([
+        'inviteeId', 'inviteeName', 'referrerId', 'code', 'orderId',
+        'pointsAwarded', 'claimedByReferrer', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'inviteeId', 'inviteeName', 'referrerId', 'code', 'orderId',
+        'pointsAwarded', 'claimedByReferrer', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidId(data.inviteeId) &&
+      data.inviteeName is string && data.inviteeName.size() >= 1 && data.inviteeName.size() <= 60 &&
+      isValidId(data.referrerId) &&
+      data.referrerId != data.inviteeId &&
+      data.code is string && data.code.size() >= 6 && data.code.size() <= 20 &&
+      data.code.matches('^PAR-[A-Z0-9]{4,10}$') &&
+      isValidId(data.orderId) &&
+      data.pointsAwarded is int && data.pointsAwarded == 200 &&
+      data.claimedByReferrer is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLineItem(item) {
+      return item is map &&
+        item.keys().hasAll(['productId', 'name', 'quantity', 'unit', 'unitPrice']) &&
+        item.keys().hasOnly(['productId', 'name', 'quantity', 'unit', 'unitPrice']) &&
+        item.productId is string && item.productId.size() >= 1 && item.productId.size() <= 64 &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 100 &&
+        item.quantity is int && item.quantity >= 1 && item.quantity <= 99 &&
+        item.unit is string && item.unit.size() >= 1 && item.unit.size() <= 30 &&
+        item.unitPrice is number && item.unitPrice >= 0 && item.unitPrice <= 1000000;
+    }
+
+    function isValidFamilyNote(note) {
+      return note is map &&
+        note.keys().hasAll(['id', 'authorId', 'authorName', 'text', 'createdAtMs']) &&
+        note.keys().hasOnly(['id', 'authorId', 'authorName', 'text', 'createdAtMs']) &&
+        note.id is string && note.id.size() >= 1 && note.id.size() <= 64 &&
+        note.authorId is string && note.authorId.size() >= 1 && note.authorId.size() <= 128 &&
+        note.authorName is string && note.authorName.size() >= 1 && note.authorName.size() <= 60 &&
+        note.text is string && note.text.size() >= 1 && note.text.size() <= 160 &&
+        note.createdAtMs is int && note.createdAtMs >= 0;
+    }
+
+    function isValidMarketList(data) {
+      return data.keys().hasAll(['userId', 'title', 'items', 'totalEstimated', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'title', 'items', 'totalEstimated', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 40 &&
+        isValidLineItem(data.items[0]) &&
+        data.totalEstimated is number && data.totalEstimated >= 0 && data.totalEstimated <= 50000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyList(data) {
+      return data.keys().hasAll([
+        'shareCode', 'ownerId', 'title', 'memberIds', 'items', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'shareCode', 'ownerId', 'title', 'memberIds', 'items', 'notes', 'createdAt', 'updatedAt'
+      ]) &&
+      data.shareCode is string && data.shareCode.size() >= 4 && data.shareCode.size() <= 24 &&
+      data.shareCode.matches('^FAM-[A-Z0-9]{4,12}$') &&
+      data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+      data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 15 &&
+      data.memberIds[0] is string &&
+      data.items is list && data.items.size() <= 40 &&
+      (data.items.size() == 0 || isValidLineItem(data.items[0])) &&
+      data.notes is list && data.notes.size() <= 30 &&
+      (data.notes.size() == 0 || isValidFamilyNote(data.notes[0])) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'orderNumber', 'userId', 'customerName', 'phone', 'neighborhood', 'address',
+        'deliverySlot', 'paymentMethod', 'notes', 'items', 'subtotal', 'deliveryFee',
+        'total', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'orderNumber', 'userId', 'customerName', 'phone', 'neighborhood', 'address',
+        'deliverySlot', 'paymentMethod', 'notes', 'items', 'subtotal', 'deliveryFee',
+        'total', 'pointsEarned', 'loyaltyFreeDeliveryUsed',
+        'driverName', 'driverRating', 'driverComment',
+        'wheelRewardLabel', 'weeklyChallengeFreeChicken', 'referralCodeUsed',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.orderNumber is string && data.orderNumber.size() >= 7 && data.orderNumber.size() <= 24 &&
+      data.orderNumber.matches('^MM-[0-9]{4,10}$') &&
+      data.userId is string && data.userId == request.auth.uid &&
+      data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 100 &&
+      data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 25 &&
+      data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+      data.address is string && data.address.size() >= 4 && data.address.size() <= 200 &&
+      data.deliverySlot in [
+        'Cocody : 9h - 11h',
+        'Plateau : 9h - 11h',
+        'Abobo : 10h - 12h',
+        'Adjamé : 10h - 12h',
+        'Yopougon : 11h - 13h',
+        'Treichville : 12h - 14h',
+        'Marcory : 13h - 15h',
+        'Koumassi : 13h - 15h',
+        'Port-Bouët : 14h - 16h',
+        'Bingerville : 14h - 16h',
+        'Matin (8h - 11h)',
+        'Midi (11h - 14h)',
+        'Après-midi (15h - 18h)'
+      ] &&
+      data.paymentMethod in ['Paiement à la livraison', 'Mobile Money à la livraison', 'Wave (0150383311)'] &&
+      data.notes is string && data.notes.size() <= 300 &&
+      data.items is list && data.items.size() >= 1 && data.items.size() <= 50 &&
+      isValidLineItem(data.items[0]) &&
+      data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 50000000 &&
+      data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 100000 &&
+      data.total is number && data.total >= data.subtotal && data.total <= 50100000 &&
+      (!('pointsEarned' in data) || (data.pointsEarned is int && data.pointsEarned == 100)) &&
+      (!('loyaltyFreeDeliveryUsed' in data) || (data.loyaltyFreeDeliveryUsed is bool && (!data.loyaltyFreeDeliveryUsed || data.deliveryFee == 0))) &&
+      (!('driverName' in data) || (data.driverName is string && data.driverName.size() >= 2 && data.driverName.size() <= 60)) &&
+      (!('driverRating' in data) || (data.driverRating is int && data.driverRating >= 1 && data.driverRating <= 5)) &&
+      (!('driverComment' in data) || (data.driverComment is string && data.driverComment.size() <= 200)) &&
+      (!('wheelRewardLabel' in data) || (data.wheelRewardLabel is string && data.wheelRewardLabel.size() <= 80)) &&
+      (!('weeklyChallengeFreeChicken' in data) || data.weeklyChallengeFreeChicken is bool) &&
+      (!('referralCodeUsed' in data) || (data.referralCodeUsed is string && data.referralCodeUsed.size() <= 24)) &&
+      data.status in ['confirmed', 'preparing', 'delivering', 'delivered', 'cancelled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Private customer delivery profile (PII strictly isolated to owner)
+    match /users/{userId}/private/profile {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() && isOwner(userId) && isValidCustomerProfile(incoming(), userId);
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() && isOwner(userId) && isValidCustomerProfile(incoming(), userId) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'phone', 'neighborhood', 'address', 'deliveryNotes', 'birthMonthDay', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // 1b. Private customer loyalty points ledger (+100/order, +50 wheel, +500 birthday, +200 referral)
+    match /users/{userId}/private/loyalty {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidLoyaltyAccount(incoming(), userId) &&
+        (
+          (
+            incoming().points == 100 &&
+            incoming().totalOrders == 1 &&
+            incoming().freeDeliveriesRedeemed == 0 &&
+            !exists(/databases/$(database)/documents/orders/$(incoming().lastOrderId)) &&
+            existsAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)) &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.userId == userId &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.loyaltyFreeDeliveryUsed == false
+          ) ||
+          (
+            incoming().points == 500 &&
+            incoming().totalOrders == 0 &&
+            incoming().freeDeliveriesRedeemed == 0 &&
+            incoming().lastOrderId == 'birthday-gift' &&
+            ('lastBirthdayYear' in incoming())
+          ) ||
+          (
+            incoming().points == 200 &&
+            incoming().totalOrders == 0 &&
+            incoming().freeDeliveriesRedeemed == 0 &&
+            incoming().lastOrderId == 'referral-reward' &&
+            ('lastReferralClaimId' in incoming()) &&
+            ('referralsCount' in incoming()) &&
+            incoming().referralsCount == 1 &&
+            exists(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)) &&
+            get(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)).data.referrerId == userId &&
+            get(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)).data.claimedByReferrer == false &&
+            getAfter(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)).data.claimedByReferrer == true
+          )
+        );
+      allow update: if isValidId(userId) &&
+        isVerifiedUser() &&
+        isOwner(userId) &&
+        isValidLoyaltyAccount(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        (
+          (
+            incoming().lastOrderId != existing().lastOrderId &&
+            incoming().totalOrders == existing().totalOrders + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'points', 'totalOrders', 'freeDeliveriesRedeemed', 'lastOrderId', 'updatedAt'
+            ]) &&
+            !exists(/databases/$(database)/documents/orders/$(incoming().lastOrderId)) &&
+            existsAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)) &&
+            getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.userId == userId &&
+            (
+              (
+                getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.loyaltyFreeDeliveryUsed == false &&
+                incoming().points == existing().points + 100 &&
+                incoming().freeDeliveriesRedeemed == existing().freeDeliveriesRedeemed
+              ) ||
+              (
+                existing().points >= 1000 &&
+                getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data.loyaltyFreeDeliveryUsed == true &&
+                incoming().points == existing().points - 900 &&
+                incoming().freeDeliveriesRedeemed == existing().freeDeliveriesRedeemed + 1
+              )
+            )
+          ) ||
+          (
+            ('lastWheelOrderId' in incoming()) &&
+            incoming().lastWheelOrderId != existing().get('lastWheelOrderId', '') &&
+            incoming().points == existing().points + 50 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'points', 'lastWheelOrderId', 'updatedAt'
+            ]) &&
+            exists(/databases/$(database)/documents/orders/$(incoming().lastWheelOrderId)) &&
+            get(/databases/$(database)/documents/orders/$(incoming().lastWheelOrderId)).data.userId == userId
+          ) ||
+          (
+            ('lastBirthdayYear' in incoming()) &&
+            incoming().lastBirthdayYear != existing().get('lastBirthdayYear', 0) &&
+            incoming().points == existing().points + 500 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'points', 'lastBirthdayYear', 'updatedAt'
+            ])
+          ) ||
+          (
+            ('lastReferralClaimId' in incoming()) &&
+            ('referralsCount' in incoming()) &&
+            incoming().lastReferralClaimId != existing().get('lastReferralClaimId', '') &&
+            incoming().points == existing().points + 200 &&
+            incoming().referralsCount == existing().get('referralsCount', 0) + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'points', 'referralsCount', 'lastReferralClaimId', 'updatedAt'
+            ]) &&
+            exists(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)) &&
+            get(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)).data.referrerId == userId &&
+            get(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)).data.claimedByReferrer == false &&
+            getAfter(/databases/$(database)/documents/referralRewards/$(incoming().lastReferralClaimId)).data.claimedByReferrer == true
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 1c. Shareable neighbor referral codes (publicly resolvable by exact code, no PII)
+    match /referralCodes/{code} {
+      allow get: if isValidId(code) && isSignedIn() && code.matches('^PAR-[A-Z0-9]{4,10}$');
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(code) &&
+        isVerifiedUser() &&
+        isValidReferralCode(incoming()) &&
+        incoming().code == code;
+      allow update, delete: if false;
+    }
+
+    // 1d. Referral rewards (+200 pts per invited neighbor order, doc ID == invitee UID prevents duplicates)
+    match /referralRewards/{claimId} {
+      allow get: if isValidId(claimId) && isSignedIn() &&
+        (existing().referrerId == request.auth.uid || existing().inviteeId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (resource.data.referrerId == request.auth.uid || resource.data.inviteeId == request.auth.uid);
+      allow create: if isValidId(claimId) &&
+        isVerifiedUser() &&
+        claimId == request.auth.uid &&
+        isValidReferralReward(incoming()) &&
+        incoming().inviteeId == request.auth.uid &&
+        incoming().claimedByReferrer == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/orders/$(incoming().orderId)) &&
+        getAfter(/databases/$(database)/documents/orders/$(incoming().orderId)).data.userId == request.auth.uid;
+      allow update: if isValidId(claimId) &&
+        isVerifiedUser() &&
+        isValidReferralReward(incoming()) &&
+        existing().referrerId == request.auth.uid &&
+        existing().claimedByReferrer == false &&
+        incoming().claimedByReferrer == true &&
+        incoming().inviteeId == existing().inviteeId &&
+        incoming().referrerId == existing().referrerId &&
+        incoming().orderId == existing().orderId &&
+        incoming().code == existing().code &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['claimedByReferrer', 'updatedAt']) &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/private/loyalty) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/private/loyalty).data.lastReferralClaimId == claimId;
+      allow delete: if false;
+    }
+
+    // 2. Saved market lists
+    match /marketLists/{listId} {
+      allow get: if isValidId(listId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(listId) && isVerifiedUser() &&
+        isValidMarketList(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(listId) && isVerifiedUser() &&
+        isValidMarketList(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'items', 'totalEstimated', 'updatedAt']);
+      allow delete: if isValidId(listId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // 2b. Shared family shopping lists (real-time collaboration across family phones)
+    match /familyLists/{listId} {
+      allow get: if isValidId(listId) && isSignedIn() && listId.matches('^FAM-[A-Z0-9]{4,12}$');
+      allow list: if isSignedIn() && (request.auth.uid in resource.data.memberIds);
+      allow create: if isValidId(listId) &&
+        isVerifiedUser() &&
+        isValidFamilyList(incoming()) &&
+        incoming().shareCode == listId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().memberIds.size() == 1 &&
+        incoming().memberIds[0] == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(listId) &&
+        isVerifiedUser() &&
+        isValidFamilyList(incoming()) &&
+        incoming().shareCode == existing().shareCode &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            !(request.auth.uid in existing().memberIds) &&
+            (request.auth.uid in incoming().memberIds) &&
+            incoming().memberIds.size() == existing().memberIds.size() + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+          ) ||
+          (
+            (request.auth.uid in existing().memberIds) &&
+            (request.auth.uid in incoming().memberIds) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'items', 'notes', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(listId) && isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    // 3. Customer orders (PII protected + strict status transitions + atomic loyalty + 1-time courier review & wheel spin)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(orderId) && isVerifiedUser() &&
+        isValidOrder(incoming()) &&
+        incoming().status == 'confirmed' &&
+        incoming().pointsEarned == 100 &&
+        incoming().loyaltyFreeDeliveryUsed is bool &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/private/loyalty) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/private/loyalty).data.lastOrderId == orderId;
+      allow update: if isValidId(orderId) && isVerifiedUser() &&
+        isValidOrder(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            !(existing().status in ['delivered', 'cancelled']) &&
+            existing().status == 'confirmed' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            !(existing().status in ['delivered', 'cancelled']) &&
+            existing().status in ['confirmed', 'preparing', 'delivering'] &&
+            incoming().status == 'delivered' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            !('wheelRewardLabel' in existing()) &&
+            ('wheelRewardLabel' in incoming()) &&
+            existing().status != 'cancelled' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['wheelRewardLabel', 'updatedAt'])
+          ) ||
+          (
+            !('driverRating' in existing()) &&
+            ('driverRating' in incoming()) &&
+            existing().status == 'delivered' &&
+            incoming().status == 'delivered' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['driverRating', 'driverComment', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}
